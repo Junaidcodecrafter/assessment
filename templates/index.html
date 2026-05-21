@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Server log analysis dashboard — visualize traffic, errors, response times, and anomalies.">
+    <title>Log Analyzer — {{ filename }}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">Analyzing logs…</div>
+    </div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="header-inner">
+            <div class="header-title">
+                <div class="logo-icon">📊</div>
+                <h1>Log Analyzer</h1>
+            </div>
+            <div class="header-meta">
+                <span class="badge" id="filenameBadge">📄 {{ filename }}</span>
+                <span class="badge" id="parseBadge">⚡ {{ parse_time_ms }}ms</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container" id="mainContent" style="display: none;">
+        <!-- KPI Cards -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- Row 1: Traffic over time (full width) -->
+        <div class="dashboard-grid" style="grid-template-columns: 1fr;">
+            <div class="dashboard-card full-width animate-in" id="trafficCard">
+                <div class="card-header">
+                    <span class="card-title">📈 Traffic Over Time</span>
+                    <span class="card-badge" id="trafficGranularity"></span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 2: Status codes + Methods -->
+        <div class="dashboard-grid">
+            <div class="dashboard-card animate-in" id="statusCard">
+                <div class="card-header">
+                    <span class="card-title">🎯 Status Code Distribution</span>
+                </div>
+                <div class="chart-container chart-container-sm">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+            <div class="dashboard-card animate-in" id="methodCard">
+                <div class="card-header">
+                    <span class="card-title">🔀 HTTP Methods</span>
+                </div>
+                <div class="chart-container chart-container-sm">
+                    <canvas id="methodChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 3: Slowest endpoints + Top error endpoints -->
+        <div class="dashboard-grid">
+            <div class="dashboard-card animate-in" id="slowestCard">
+                <div class="card-header">
+                    <span class="card-title">🐢 Slowest Endpoints</span>
+                    <span class="card-badge">by avg response time</span>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="data-table" id="slowestTable">
+                        <thead>
+                            <tr>
+                                <th>Endpoint</th>
+                                <th class="num-right">Avg</th>
+                                <th class="num-right">P95</th>
+                                <th class="num-right">Max</th>
+                                <th class="num-right">Hits</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="dashboard-card animate-in" id="errorsCard">
+                <div class="card-header">
+                    <span class="card-title">🚨 Top Error Endpoints</span>
+                    <span class="card-badge" id="errorSummaryBadge"></span>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="data-table" id="errorsTable">
+                        <thead>
+                            <tr>
+                                <th>Endpoint</th>
+                                <th class="num-right">Errors</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 4: Top endpoints + Top IPs -->
+        <div class="dashboard-grid">
+            <div class="dashboard-card animate-in" id="topEndpointsCard">
+                <div class="card-header">
+                    <span class="card-title">🔥 Top Endpoints</span>
+                    <span class="card-badge">by request count</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="endpointChart"></canvas>
+                </div>
+            </div>
+            <div class="dashboard-card animate-in" id="topIpsCard">
+                <div class="card-header">
+                    <span class="card-title">🌐 Top IP Addresses</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="ipChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 5: Format anomalies + Malformed lines -->
+        <div class="dashboard-grid">
+            <div class="dashboard-card animate-in" id="anomaliesCard">
+                <div class="card-header">
+                    <span class="card-title">⚠️ Format Anomalies</span>
+                </div>
+                <ul class="anomalies-list" id="anomaliesList"></ul>
+            </div>
+            <div class="dashboard-card animate-in" id="malformedCard">
+                <div class="card-header">
+                    <span class="card-title">❌ Malformed Lines</span>
+                    <span class="card-badge" id="malformedBadge"></span>
+                </div>
+                <div class="malformed-wrapper" id="malformedWrapper"></div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        Log Analyzer Dashboard • Parsed in {{ parse_time_ms }}ms
+    </footer>
+
+    <script>
+    // ── Chart.js global defaults ──────────────────────────────────────────
+    Chart.defaults.color = '#94a3b8';
+    Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+    Chart.defaults.font.family = "'Inter', sans-serif";
+    Chart.defaults.font.size = 12;
+    Chart.defaults.plugins.legend.labels.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.pointStyleWidth = 10;
+    Chart.defaults.plugins.legend.labels.padding = 16;
+    Chart.defaults.elements.arc.borderWidth = 0;
+
+    // ── Color palette ────────────────────────────────────────────────────
+    const COLORS = {
+        indigo: '#818cf8',
+        violet: '#a78bfa',
+        cyan: '#22d3ee',
+        emerald: '#34d399',
+        amber: '#fbbf24',
+        rose: '#fb7185',
+        blue: '#60a5fa',
+        pink: '#f472b6',
+        lime: '#a3e635',
+        teal: '#2dd4bf',
+    };
+
+    const CHART_PALETTE = Object.values(COLORS);
+    const CHART_BG = CHART_PALETTE.map(c => c + '20');
+
+    // ── Fetch data and render ────────────────────────────────────────────
+    async function init() {
+        try {
+            const resp = await fetch('/api/data');
+            const data = await resp.json();
+            render(data);
+        } catch (err) {
+            console.error('Failed to load data:', err);
+            document.getElementById('loadingOverlay').innerHTML =
+                '<div style="color: #fb7185; text-align: center;"><div style="font-size:2rem;margin-bottom:1rem;">⚠️</div>Failed to load analysis data.<br><small>' + err.message + '</small></div>';
+        }
+    }
+
+    function render(data) {
+        renderKPIs(data.summary, data.time_range);
+        renderTrafficChart(data.traffic_over_time);
+        renderStatusChart(data.status_distribution);
+        renderMethodChart(data.method_distribution);
+        renderSlowestTable(data.slowest_endpoints);
+        renderErrorsTable(data.error_analysis);
+        renderEndpointChart(data.top_endpoints);
+        renderIPChart(data.top_ips);
+        renderAnomalies(data.format_anomalies);
+        renderMalformed(data.malformed_lines, data.summary.malformed_lines);
+
+        // Show content, hide loader
+        document.getElementById('mainContent').style.display = 'block';
+        document.getElementById('loadingOverlay').classList.add('hidden');
+    }
+
+    // ── KPI Cards ────────────────────────────────────────────────────────
+    function renderKPIs(summary, timeRange) {
+        const grid = document.getElementById('kpiGrid');
+        const kpis = [
+            {
+                label: 'Total Requests',
+                value: summary.parsed_entries.toLocaleString(),
+                sub: `of ${summary.total_lines.toLocaleString()} lines (${summary.parse_rate}% parsed)`,
+            },
+            {
+                label: 'Error Rate',
+                value: summary.error_rate + '%',
+                sub: `${summary.error_count.toLocaleString()} errors total`,
+            },
+            {
+                label: 'Avg Response Time',
+                value: summary.response_time ? summary.response_time.avg + 'ms' : 'N/A',
+                sub: summary.response_time ? `P95: ${summary.response_time.p95}ms · P99: ${summary.response_time.p99}ms` : 'No response time data',
+            },
+            {
+                label: 'Unique IPs',
+                value: summary.unique_ips.toLocaleString(),
+                sub: timeRange ? `${formatDuration(timeRange.duration_seconds)} window` : '',
+            },
+            {
+                label: 'Malformed Lines',
+                value: summary.malformed_lines.toLocaleString(),
+                sub: `${summary.blank_lines} blank lines skipped`,
+            },
+        ];
+
+        grid.innerHTML = kpis.map(k => `
+            <div class="kpi-card animate-in">
+                <div class="kpi-label">${k.label}</div>
+                <div class="kpi-value">${k.value}</div>
+                <div class="kpi-sub">${k.sub}</div>
+            </div>
+        `).join('');
+    }
+
+    function formatDuration(seconds) {
+        if (seconds < 60) return Math.round(seconds) + 's';
+        if (seconds < 3600) return Math.round(seconds / 60) + 'min';
+        if (seconds < 86400) return (seconds / 3600).toFixed(1) + 'h';
+        return (seconds / 86400).toFixed(1) + 'd';
+    }
+
+    // ── Traffic Over Time ────────────────────────────────────────────────
+    function renderTrafficChart(traffic) {
+        document.getElementById('trafficGranularity').textContent =
+            'per ' + traffic.granularity;
+
+        if (!traffic.labels.length) {
+            document.getElementById('trafficCard').querySelector('.chart-container').innerHTML =
+                '<div class="empty-state"><div class="icon">📭</div><p>No timestamp data available</p></div>';
+            return;
+        }
+
+        new Chart(document.getElementById('trafficChart'), {
+            type: 'line',
+            data: {
+                labels: traffic.labels,
+                datasets: [{
+                    label: 'Requests',
+                    data: traffic.counts,
+                    borderColor: COLORS.indigo,
+                    backgroundColor: 'rgba(129, 140, 248, 0.1)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: traffic.labels.length > 50 ? 0 : 3,
+                    pointHoverRadius: 5,
+                    borderWidth: 2,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1a1f2e',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        titleFont: { weight: 600 },
+                        padding: 10,
+                        cornerRadius: 8,
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { maxTicksLimit: 12, maxRotation: 45 },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                    },
+                },
+                interaction: { intersect: false, mode: 'index' },
+            },
+        });
+    }
+
+    // ── Status Code Distribution ─────────────────────────────────────────
+    function renderStatusChart(status) {
+        const categories = status.categories;
+        const labels = Object.keys(categories).filter(k => categories[k] > 0);
+        const values = labels.map(k => categories[k]);
+        const colorMap = { '2xx': COLORS.emerald, '3xx': COLORS.blue, '4xx': COLORS.amber, '5xx': COLORS.rose };
+
+        if (!labels.length) {
+            document.getElementById('statusCard').querySelector('.chart-container').innerHTML =
+                '<div class="empty-state"><div class="icon">📭</div><p>No status code data</p></div>';
+            return;
+        }
+
+        new Chart(document.getElementById('statusChart'), {
+            type: 'doughnut',
+            data: {
+                labels: labels.map(l => l.toUpperCase()),
+                datasets: [{
+                    data: values,
+                    backgroundColor: labels.map(l => colorMap[l] || COLORS.indigo),
+                    hoverOffset: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '65%',
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        backgroundColor: '#1a1f2e',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: ctx => {
+                                const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                const pct = ((ctx.raw / total) * 100).toFixed(1);
+                                return ` ${ctx.label}: ${ctx.raw.toLocaleString()} (${pct}%)`;
+                            }
+                        }
+                    },
+                },
+            },
+        });
+    }
+
+    // ── HTTP Method Distribution ─────────────────────────────────────────
+    function renderMethodChart(methods) {
+        const labels = Object.keys(methods);
+        const values = Object.values(methods);
+        const methodColors = {
+            GET: COLORS.emerald,
+            POST: COLORS.blue,
+            PUT: COLORS.amber,
+            DELETE: COLORS.rose,
+            PATCH: COLORS.violet,
+            HEAD: COLORS.cyan,
+            OPTIONS: COLORS.pink,
+        };
+
+        if (!labels.length) {
+            document.getElementById('methodCard').querySelector('.chart-container').innerHTML =
+                '<div class="empty-state"><div class="icon">📭</div><p>No method data</p></div>';
+            return;
+        }
+
+        new Chart(document.getElementById('methodChart'), {
+            type: 'doughnut',
+            data: {
+                labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: labels.map(l => methodColors[l] || COLORS.teal),
+                    hoverOffset: 6,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '65%',
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        backgroundColor: '#1a1f2e',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                    },
+                },
+            },
+        });
+    }
+
+    // ── Slowest Endpoints Table ──────────────────────────────────────────
+    function renderSlowestTable(endpoints) {
+        const tbody = document.querySelector('#slowestTable tbody');
+        if (!endpoints.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="icon">✅</div><p>No slow endpoints</p></td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = endpoints.map(ep => {
+            const severity = ep.avg_ms > 500 ? 'danger' : ep.avg_ms > 200 ? 'warning' : 'success';
+            return `<tr>
+                <td class="endpoint" title="${escapeHtml(ep.endpoint)}">${escapeHtml(ep.endpoint)}</td>
+                <td class="num-right"><span class="status-pill ${severity}">${ep.avg_ms.toFixed(0)}ms</span></td>
+                <td class="num-right mono">${ep.p95_ms.toFixed(0)}ms</td>
+                <td class="num-right mono">${ep.max_ms.toFixed(0)}ms</td>
+                <td class="num-right mono">${ep.count.toLocaleString()}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    // ── Error Endpoints Table ────────────────────────────────────────────
+    function renderErrorsTable(errors) {
+        const badge = document.getElementById('errorSummaryBadge');
+        badge.textContent = `4xx: ${errors['4xx_count']} · 5xx: ${errors['5xx_count']}`;
+
+        const tbody = document.querySelector('#errorsTable tbody');
+        const endpoints = errors.top_error_endpoints;
+        if (!endpoints.length) {
+            tbody.innerHTML = '<tr><td colspan="2" class="empty-state"><div class="icon">✅</div><p>No errors!</p></td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = endpoints.map(ep => `
+            <tr>
+                <td class="endpoint" title="${escapeHtml(ep.endpoint)}">${escapeHtml(ep.endpoint)}</td>
+                <td class="num-right"><span class="status-pill danger">${ep.count.toLocaleString()}</span></td>
+            </tr>
+        `).join('');
+    }
+
+    // ── Top Endpoints Bar Chart ──────────────────────────────────────────
+    function renderEndpointChart(endpoints) {
+        if (!endpoints.length) {
+            document.getElementById('topEndpointsCard').querySelector('.chart-container').innerHTML =
+                '<div class="empty-state"><div class="icon">📭</div><p>No endpoint data</p></div>';
+            return;
+        }
+
+        const top10 = endpoints.slice(0, 10);
+        new Chart(document.getElementById('endpointChart'), {
+            type: 'bar',
+            data: {
+                labels: top10.map(e => truncate(e.endpoint, 30)),
+                datasets: [{
+                    label: 'Requests',
+                    data: top10.map(e => e.count),
+                    backgroundColor: CHART_PALETTE.slice(0, top10.length).map(c => c + '50'),
+                    borderColor: CHART_PALETTE.slice(0, top10.length),
+                    borderWidth: 1,
+                    borderRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1a1f2e',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                        callbacks: {
+                            title: ctx => top10[ctx[0].dataIndex].endpoint,
+                        }
+                    },
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                    },
+                },
+            },
+        });
+    }
+
+    // ── Top IPs Bar Chart ────────────────────────────────────────────────
+    function renderIPChart(ips) {
+        if (!ips.length) {
+            document.getElementById('topIpsCard').querySelector('.chart-container').innerHTML =
+                '<div class="empty-state"><div class="icon">📭</div><p>No IP data</p></div>';
+            return;
+        }
+
+        new Chart(document.getElementById('ipChart'), {
+            type: 'bar',
+            data: {
+                labels: ips.map(i => i.ip),
+                datasets: [{
+                    label: 'Requests',
+                    data: ips.map(i => i.count),
+                    backgroundColor: CHART_PALETTE.slice(0, ips.length).map(c => c + '50'),
+                    borderColor: CHART_PALETTE.slice(0, ips.length),
+                    borderWidth: 1,
+                    borderRadius: 4,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1a1f2e',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                    },
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(255,255,255,0.04)' },
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                    },
+                },
+            },
+        });
+    }
+
+    // ── Format Anomalies ─────────────────────────────────────────────────
+    function renderAnomalies(anomalies) {
+        const list = document.getElementById('anomaliesList');
+        if (!anomalies.length) {
+            list.innerHTML = '<li><span class="icon">✅</span> No format anomalies detected — clean log file!</li>';
+            return;
+        }
+        list.innerHTML = anomalies.map(a =>
+            `<li><span class="icon">⚠️</span> ${escapeHtml(a)}</li>`
+        ).join('');
+    }
+
+    // ── Malformed Lines ──────────────────────────────────────────────────
+    function renderMalformed(lines, totalCount) {
+        document.getElementById('malformedBadge').textContent =
+            totalCount + ' total';
+
+        const wrapper = document.getElementById('malformedWrapper');
+        if (!lines.length) {
+            wrapper.innerHTML = '<div class="empty-state"><div class="icon">✅</div><p>No malformed lines!</p></div>';
+            return;
+        }
+
+        wrapper.innerHTML = lines.map(ml => `
+            <div class="malformed-line">
+                <span class="line-num">L${ml.line_number}</span>
+                <span class="line-content">${escapeHtml(truncate(ml.content, 120))}</span>
+                <span class="line-reason">${escapeHtml(ml.reason)}</span>
+            </div>
+        `).join('');
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    function truncate(str, maxLen) {
+        if (str.length <= maxLen) return str;
+        return str.slice(0, maxLen) + '…';
+    }
+
+    // ── Boot ─────────────────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
