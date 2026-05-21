@@ -54,19 +54,19 @@ No Docker, no database, no build step. Just Python + Flask.
 
 **Edge case: JSON log lines that use variant field names.**
 
-**File:** `log_parser.py`, lines 196–250 (the `_parse_json_line` function).
+**File:** `log_parser.py`, lines 268–340 (the `_parse_json_line` function).
 
 When someone changes the logging config midway (as described in the spec), they might switch from plain text to a JSON logger. But different JSON loggers use different field names — one might use `"timestamp"`, another uses `"time"` or `"ts"`. One uses `"path"`, another uses `"url"` or `"request_uri"`.
 
 The `_parse_json_line` function handles this by trying multiple candidate field names for each semantic field:
 
 ```python
-# Line ~220 — Timestamp field detection
+# Line ~289 -- Timestamp field detection
 for key in ("timestamp", "time", "ts", "datetime", "date", "@timestamp"):
     val = lower_data.get(key)
     ...
 
-# Line ~235 — IP field detection
+# Line ~303 -- IP field detection
 for key in ("ip", "client_ip", "remote_addr", "clientip", "source_ip", "remote_address"):
     val = lower_data.get(key)
     ...
@@ -96,7 +96,7 @@ I used **Gemini (via Antigravity coding assistant)** for the entire development 
 
 The AI's initial implementation of the `_parse_standard_line` function extracted the status code using a simple regex search across the entire line. This was incorrect because it would match numbers that look like status codes but appear in the IP address (e.g., `192.168.1.200` — the `200` at the end) or in the path (e.g., `/api/error/500`). 
 
-I had the AI restructure the function to first find the method+path segment, then search for the status code **only in the text after the path**. This is implemented at line ~143 in `log_parser.py`:
+I had the AI restructure the function to first find the method+path segment, then search for the status code **only in the text after the path**. This is implemented at line ~226 in `log_parser.py`:
 
 ```python
 # 4. Extract status code
