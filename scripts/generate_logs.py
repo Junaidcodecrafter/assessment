@@ -352,8 +352,8 @@ def main():
         f.write("\n".join(lines) + "\n")
 
     total = args.lines
-    print(f"✅ Generated {total:,} lines → {args.output}")
-    print(f"   File size: {len('\\n'.join(lines)) / 1024:.1f} KB")
+    print(f"[OK] Generated {total:,} lines -> {args.output}")
+    print(f"     File size: {len(chr(10).join(lines)) / 1024:.1f} KB")
 
 
 if __name__ == "__main__":

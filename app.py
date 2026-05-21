@@ -81,7 +81,7 @@ def main():
     _log_filename = os.path.basename(args.logfile)
     file_size = os.path.getsize(args.logfile)
 
-    print(f"📂 Parsing: {args.logfile} ({_format_size(file_size)})")
+    print(f"[*] Parsing: {args.logfile} ({_format_size(file_size)})")
 
     # Parse and analyze
     start = datetime.now()
@@ -91,9 +91,9 @@ def main():
     _parse_time_ms = round(elapsed, 1)
 
     summary = _analysis_data["summary"]
-    print(f"✅ Parsed {summary['parsed_entries']:,} entries from {summary['total_lines']:,} lines in {_parse_time_ms:.0f}ms")
+    print(f"[OK] Parsed {summary['parsed_entries']:,} entries from {summary['total_lines']:,} lines in {_parse_time_ms:.0f}ms")
     if summary["malformed_lines"] > 0:
-        print(f"⚠️  {summary['malformed_lines']:,} malformed lines detected")
+        print(f"[!] {summary['malformed_lines']:,} malformed lines detected")
 
     if args.cli:
         # CLI mode — print text report
@@ -101,7 +101,7 @@ def main():
         print(report)
     else:
         # Web dashboard mode
-        print(f"\n🚀 Dashboard: http://{args.host}:{args.port}")
+        print(f"\n[>] Dashboard: http://{args.host}:{args.port}")
         print(f"   Press Ctrl+C to stop\n")
         app.run(host=args.host, port=args.port, debug=False)
 

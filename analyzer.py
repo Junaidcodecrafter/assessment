@@ -294,13 +294,13 @@ def format_cli_report(analysis: dict) -> str:
     # Time range
     if analysis["time_range"]:
         tr = analysis["time_range"]
-        lines.append(f"  Time Range: {tr['start']}  →  {tr['end']}")
+        lines.append(f"  Time Range: {tr['start']}  -->  {tr['end']}")
         hours = tr["duration_seconds"] / 3600
         lines.append(f"  Duration:   {hours:.1f} hours")
         lines.append("")
 
     # Summary
-    lines.append("─── SUMMARY ────────────────────────────────────────────────────")
+    lines.append("--- SUMMARY ----------------------------------------------------")
     lines.append(f"  Total lines:       {s['total_lines']:,}")
     lines.append(f"  Parsed entries:    {s['parsed_entries']:,} ({s['parse_rate']}%)")
     lines.append(f"  Malformed lines:   {s['malformed_lines']:,}")
@@ -311,7 +311,7 @@ def format_cli_report(analysis: dict) -> str:
 
     if s["response_time"]:
         rt = s["response_time"]
-        lines.append("─── RESPONSE TIME ──────────────────────────────────────────────")
+        lines.append("--- RESPONSE TIME ----------------------------------------------")
         lines.append(f"  Average:  {rt['avg']:.1f} ms")
         lines.append(f"  Median:   {rt['median']:.1f} ms")
         lines.append(f"  P95:      {rt['p95']:.1f} ms")
@@ -322,7 +322,7 @@ def format_cli_report(analysis: dict) -> str:
 
     # Status codes
     sd = analysis["status_distribution"]
-    lines.append("─── STATUS CODES ───────────────────────────────────────────────")
+    lines.append("--- STATUS CODES -----------------------------------------------")
     for cat in ["2xx", "3xx", "4xx", "5xx"]:
         count = sd["categories"][cat]
         if count > 0:
@@ -333,9 +333,9 @@ def format_cli_report(analysis: dict) -> str:
 
     # Slowest endpoints
     if analysis["slowest_endpoints"]:
-        lines.append("─── TOP 10 SLOWEST ENDPOINTS ───────────────────────────────────")
+        lines.append("--- TOP 10 SLOWEST ENDPOINTS -----------------------------------")
         lines.append(f"  {'Endpoint':<40} {'Avg':>8} {'P95':>8} {'Max':>8} {'Hits':>6}")
-        lines.append(f"  {'─' * 40} {'─' * 8} {'─' * 8} {'─' * 8} {'─' * 6}")
+        lines.append(f"  {'-' * 40} {'-' * 8} {'-' * 8} {'-' * 8} {'-' * 6}")
         for ep in analysis["slowest_endpoints"]:
             name = ep["endpoint"][:40]
             lines.append(
@@ -347,31 +347,31 @@ def format_cli_report(analysis: dict) -> str:
     # Top error endpoints
     ea = analysis["error_analysis"]
     if ea["top_error_endpoints"]:
-        lines.append("─── TOP ERROR ENDPOINTS ────────────────────────────────────────")
+        lines.append("--- TOP ERROR ENDPOINTS ----------------------------------------")
         lines.append(f"  4xx errors: {ea['4xx_count']:,}    5xx errors: {ea['5xx_count']:,}")
         lines.append("")
         for ep in ea["top_error_endpoints"][:10]:
-            lines.append(f"  {ep['count']:>6}×  {ep['endpoint']}")
+            lines.append(f"  {ep['count']:>6}x  {ep['endpoint']}")
         lines.append("")
 
     # Top IPs
     if analysis["top_ips"]:
-        lines.append("─── TOP 10 IPs ─────────────────────────────────────────────────")
+        lines.append("--- TOP 10 IPs -------------------------------------------------")
         for ip_info in analysis["top_ips"]:
-            lines.append(f"  {ip_info['count']:>6}×  {ip_info['ip']}")
+            lines.append(f"  {ip_info['count']:>6}x  {ip_info['ip']}")
         lines.append("")
 
     # Format anomalies
     if analysis["format_anomalies"]:
-        lines.append("─── FORMAT ANOMALIES ───────────────────────────────────────────")
+        lines.append("--- FORMAT ANOMALIES -------------------------------------------")
         for anomaly in analysis["format_anomalies"]:
-            lines.append(f"  ⚠  {anomaly}")
+            lines.append(f"  [!] {anomaly}")
         lines.append("")
 
     # Malformed lines sample
     if analysis["malformed_lines"]:
         mal_count = s["malformed_lines"]
-        lines.append(f"─── MALFORMED LINES ({mal_count:,} total) ─────────────────────────────")
+        lines.append(f"--- MALFORMED LINES ({mal_count:,} total) -----------------------------")
         for ml in analysis["malformed_lines"][:10]:
             content = ml["content"][:80]
             lines.append(f"  Line {ml['line_number']:>6}: {content}")

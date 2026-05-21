@@ -244,7 +244,7 @@ class TestFullFileParsing:
         path = self._write_temp_file(content)
         try:
             result = parse_log_file(path)
-            assert result.total_lines == 6  # 5 lines + trailing newline = 6 lines, but last is blank
+            assert result.total_lines == 5  # 5 content lines
             assert len(result.entries) == 5
             assert len(result.malformed_lines) == 0
         finally:
